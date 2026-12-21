@@ -1,0 +1,117 @@
+# dsh-local-ocr-plus
+
+离线图片文字识别插件，面向 DeepSeek Harness（DSH）。它注册一个模型可见工具 `local_ocr`，调用 Windows 自带的 OCR 引擎（`Windows.Media.Ocr`），在无法使用外部多模态大模型的场景下也能读取图片中的文字。
+
+- 完全离线：不调用任何云端视觉接口
+- 本地引擎：Windows 10/11 自带 OCR，需要安装对应语言的 OCR 语言包
+- 聊天框粘贴图片：发送前自动 OCR，并把识别文本作为上下文注入给模型，无需多模态模型
+- 中英文混排、数字等印刷体识别
+
+## 目录
+
+```
+index.js            DSH 插件入口（注册 local_ocr 工具）
+cordis.patch.yml    bundle 配置层
+ocr.py              Python OCR 实现（winrt Windows.Media.Ocr）
+requirements.txt    Python 依赖
+```
+
+## 环境准备
+
+1. Windows 10 1809+ / Windows 11，且已安装 OCR 语言包（中文系统默认带 `zh-Hans-CN`）
+2. Python 3.12+（本工程当前使用 Python 3.14 的 `.venv`）
+3. Node.js 20+ 与 DSH
+
+创建 Python 虚拟环境并安装依赖：
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+> 如果 PyPI 访问慢，可加 `-i https://pypi.tuna.tsinghua.edu.cn/simple`。
+
+## 安装到 DSH profile
+
+在工程根目录（`DSH-local-ocr-plus`）内执行：
+
+```powershell
+dsh plugin --profile <profile> add .
+```
+
+或使用绝对路径（在任意目录执行）：
+
+```powershell
+dsh plugin --profile <profile> add D:\WorkEnv\src\DSH-local-ocr-plus
+```
+
+验证配置层已加载：
+
+```powershell
+dsh --profile <profile> --dump-config
+```
+
+> `desktop` profile 由 Electron 应用独占，无法通过 CLI 执行 `--dump-config` 或启动；安装/更新后需要重启 DeepSeek Harness。
+
+启动后，模型可以通过 `local_ocr` 工具读取图片。
+
+## 工具说明
+
+### 聊天框粘贴图片（自动 OCR）
+
+默认开启 `autoOcr`：当用户消息包含聊天框粘贴/上传的图片附件时，插件会在该步骤进入模型前自动识别图片文字，并注入一条 `local_ocr` 上下文消息。纯文本模型无需额外操作即可读到图片内容。
+
+识别失败时不会中断对话，会注入一条失败说明。可在配置中关闭 `autoOcr`。
+
+### `local_ocr` 工具
+
+| 参数 | 必填 | 说明 |
+| --- | --- | --- |
+| `image_path` | 是 | 图片路径，绝对路径或相对当前会话工作区的路径 |
+| `language` | 否 | OCR 语言标签，如 `zh-Hans-CN`；省略时使用配置/系统语言 |
+
+支持常见图片格式：PNG、JPEG、BMP、TIFF、GIF（由 Windows `BitmapDecoder` 决定）。
+
+## 插件配置
+
+可在 profile 的 `cordis.patch.yml` 中覆盖：
+
+```yaml
+- id: local-ocr-plus
+  name: dsh-local-ocr-plus
+  config:
+    pythonPath: 'D:\path\to\.venv\Scripts\python.exe'
+    language: zh-Hans-CN
+    timeoutMs: 30000
+    autoOcr: true
+```
+
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `pythonPath` | 插件目录下 `.venv\Scripts\python.exe` | Python 解释器路径 |
+| `language` | 空（使用系统用户语言） | 默认 OCR 语言 |
+| `timeoutMs` | `30000` | 单次识别超时（毫秒） |
+| `autoOcr` | `true` | 自动识别聊天消息中粘贴的图片附件 |
+
+## 命令行单独测试 Python 部分
+
+```powershell
+.venv\Scripts\python.exe ocr.py 图片.png
+.venv\Scripts\python.exe ocr.py 图片.png -l zh-Hans-CN
+```
+
+## 开发与质量阀
+
+```powershell
+pnpm install
+.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-dev.txt
+pnpm quality
+```
+
+`pnpm quality` 依次执行：
+
+- `oxlint`：JS 静态检查
+- `node --test`：插件测试（Windows 下会跑真实 OCR 冒烟测试）
+- Python：`py_compile` + `ruff check`
+
+CI（GitHub Actions）对每个 PR 执行两个必需检查：`quality`（Linux）与 `quality-windows`（Windows，含 WinRT 依赖校验与真实 OCR 测试）。

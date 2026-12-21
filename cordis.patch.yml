@@ -1,0 +1,4 @@
+# Bundle patch: mount the local OCR plugin row into a dsh profile.
+- insert:
+    - id: local-ocr-plus
+      name: dsh-local-ocr-plus

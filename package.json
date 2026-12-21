@@ -1,0 +1,59 @@
+{
+  "name": "dsh-local-ocr-plus",
+  "version": "0.1.0",
+  "description": "Offline image text recognition for DeepSeek Harness via the built-in Windows OCR engine (Windows.Media.Ocr).",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "ocr.py",
+    "requirements.txt",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "ocr",
+    "local-ocr",
+    "windows-ocr"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xxyxuxiya/DSH-local-ocr-plus.git"
+  },
+  "homepage": "https://github.com/xxyxuxiya/DSH-local-ocr-plus#readme",
+  "bugs": {
+    "url": "https://github.com/xxyxuxiya/DSH-local-ocr-plus/issues"
+  },
+  "scripts": {
+    "lint": "oxlint index.js scripts test",
+    "test": "node --test",
+    "python:quality": "node scripts/python-quality.mjs",
+    "quality": "pnpm lint && pnpm test && pnpm python:quality"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": ">=0.2.1-rc.2",
+    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.6",
+    "@deepseek-ai/schemastery": "^3.18.1"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
+    "@deepseek-ai/schemastery": "^3.20.1",
+    "oxlint": "^1.98.0"
+  }
+}
