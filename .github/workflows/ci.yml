@@ -27,14 +27,8 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.14'
       - name: Install dependencies
-        run: |
-          pnpm install --frozen-lockfile
-          python -m pip install -r requirements-dev.txt
+        run: pnpm install --frozen-lockfile
       - name: Quality
         run: pnpm quality
 
@@ -53,20 +47,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.14'
-      - name: Install Node dependencies
+      - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Setup Python venv
-        shell: pwsh
-        run: |
-          python -m venv .venv
-          .venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-dev.txt
-      - name: Verify Windows OCR dependencies
-        shell: pwsh
-        run: |
-          .venv\Scripts\python.exe -c "from winrt.windows.media.ocr import OcrEngine; print([l.language_tag for l in OcrEngine.available_recognizer_languages])"
       - name: Quality
         run: pnpm quality
