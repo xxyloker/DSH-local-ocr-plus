@@ -1,6 +1,6 @@
 {
   "name": "dsh-local-ocr-plus",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Offline image text recognition for DeepSeek Harness via the built-in Windows OCR engine (Windows.Media.Ocr).",
   "type": "module",
   "main": "index.js",
@@ -28,11 +28,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/xxyxuxiya/DSH-local-ocr-plus.git"
+    "url": "git+https://github.com/xxyloker/DSH-local-ocr-plus.git"
   },
-  "homepage": "https://github.com/xxyxuxiya/DSH-local-ocr-plus#readme",
+  "homepage": "https://github.com/xxyloker/DSH-local-ocr-plus#readme",
   "bugs": {
-    "url": "https://github.com/xxyxuxiya/DSH-local-ocr-plus/issues"
+    "url": "https://github.com/xxyloker/DSH-local-ocr-plus/issues"
   },
   "scripts": {
     "lint": "oxlint index.js scripts test",
