@@ -3,33 +3,26 @@
 离线图片文字识别插件，面向 DeepSeek Harness（DSH）。它注册一个模型可见工具 `local_ocr`，调用 Windows 自带的 OCR 引擎（`Windows.Media.Ocr`），在无法使用外部多模态大模型的场景下也能读取图片中的文字。
 
 - 完全离线：不调用任何云端视觉接口
+- 开箱即用：直接调用系统内置 PowerShell + WinRT，无需 Python、pip 或虚拟环境
 - 本地引擎：Windows 10/11 自带 OCR，需要安装对应语言的 OCR 语言包
-- 聊天框粘贴图片：发送前自动 OCR，并把识别文本作为上下文注入给模型，无需多模态模型
+- 聊天框粘贴图片：发送前自动 OCR，并把识别文本作为上下文注入给模型
 - 中英文混排、数字等印刷体识别
 
 ## 目录
 
 ```
-index.js            DSH 插件入口（注册 local_ocr 工具）
+index.js            DSH 插件入口（注册 local_ocr 工具、自动 OCR 聊天图片）
 cordis.patch.yml    bundle 配置层
-ocr.py              Python OCR 实现（winrt Windows.Media.Ocr）
-requirements.txt    Python 依赖
+ocr.ps1             PowerShell 5.1 + Windows.Media.Ocr 实现
 ```
 
-## 环境准备
+## 环境要求
 
-1. Windows 10 1809+ / Windows 11，且已安装 OCR 语言包（中文系统默认带 `zh-Hans-CN`）
-2. Python 3.12+（本工程当前使用 Python 3.14 的 `.venv`）
-3. Node.js 20+ 与 DSH
+1. Windows 10 1809+ / Windows 11
+2. 已安装 OCR 语言包（中文系统默认带 `zh-Hans-CN`）
+3. DSH
 
-创建 Python 虚拟环境并安装依赖：
-
-```powershell
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-> 如果 PyPI 访问慢，可加 `-i https://pypi.tuna.tsinghua.edu.cn/simple`。
+不需要额外安装 Python 或任何 npm/pip 运行时依赖。
 
 ## 安装到 DSH profile
 
@@ -52,8 +45,6 @@ dsh --profile <profile> --dump-config
 ```
 
 > `desktop` profile 由 Electron 应用独占，无法通过 CLI 执行 `--dump-config` 或启动；安装/更新后需要重启 DeepSeek Harness。
-
-启动后，模型可以通过 `local_ocr` 工具读取图片。
 
 ## 工具说明
 
@@ -80,7 +71,6 @@ dsh --profile <profile> --dump-config
 - id: local-ocr-plus
   name: dsh-local-ocr-plus
   config:
-    pythonPath: 'D:\path\to\.venv\Scripts\python.exe'
     language: zh-Hans-CN
     timeoutMs: 30000
     autoOcr: true
@@ -88,23 +78,21 @@ dsh --profile <profile> --dump-config
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `pythonPath` | 插件目录下 `.venv\Scripts\python.exe` | Python 解释器路径 |
 | `language` | 空（使用系统用户语言） | 默认 OCR 语言 |
 | `timeoutMs` | `30000` | 单次识别超时（毫秒） |
 | `autoOcr` | `true` | 自动识别聊天消息中粘贴的图片附件 |
 
-## 命令行单独测试 Python 部分
+## 命令行单独测试 OCR 脚本
 
 ```powershell
-.venv\Scripts\python.exe ocr.py 图片.png
-.venv\Scripts\python.exe ocr.py 图片.png -l zh-Hans-CN
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ocr.ps1 图片.png
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ocr.ps1 图片.png -Language zh-Hans-CN
 ```
 
 ## 开发与质量阀
 
 ```powershell
 pnpm install
-.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-dev.txt
 pnpm quality
 ```
 
@@ -112,6 +100,5 @@ pnpm quality
 
 - `oxlint`：JS 静态检查
 - `node --test`：插件测试（Windows 下会跑真实 OCR 冒烟测试）
-- Python：`py_compile` + `ruff check`
 
-CI（GitHub Actions）对每个 PR 执行两个必需检查：`quality`（Linux）与 `quality-windows`（Windows，含 WinRT 依赖校验与真实 OCR 测试）。
+CI（GitHub Actions）对每个 PR 执行两个必需检查：`quality`（Linux）与 `quality-windows`（Windows，含真实 OCR 测试）。

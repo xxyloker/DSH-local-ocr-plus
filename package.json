@@ -1,6 +1,6 @@
 {
   "name": "dsh-local-ocr-plus",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Offline image text recognition for DeepSeek Harness via the built-in Windows OCR engine (Windows.Media.Ocr).",
   "type": "module",
   "main": "index.js",
@@ -12,8 +12,7 @@
   "files": [
     "index.js",
     "cordis.patch.yml",
-    "ocr.py",
-    "requirements.txt",
+    "ocr.ps1",
     "README.md",
     "LICENSE"
   ],
@@ -35,10 +34,9 @@
     "url": "https://github.com/xxyloker/DSH-local-ocr-plus/issues"
   },
   "scripts": {
-    "lint": "oxlint index.js scripts test",
+    "lint": "oxlint index.js test",
     "test": "node --test",
-    "python:quality": "node scripts/python-quality.mjs",
-    "quality": "pnpm lint && pnpm test && pnpm python:quality"
+    "quality": "pnpm lint && pnpm test"
   },
   "dsh": {
     "bundle": {

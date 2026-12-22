@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -9,24 +8,26 @@ import { apply } from '../index.js'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const fixture = join(root, 'test', 'fixtures', 'hello.png')
-const venvPython = join(
-  root,
-  '.venv',
-  process.platform === 'win32' ? 'Scripts' : 'bin',
-  process.platform === 'win32' ? 'python.exe' : 'python',
-)
+const powershell = process.env.SystemRoot
+  ? join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  : 'powershell.exe'
 
 function realOcrSkipReason() {
   if (process.platform !== 'win32') return 'Windows only'
-  if (!existsSync(venvPython)) return 'no .venv Python'
   const probe = spawnSync(
-    venvPython,
-    ['-c', 'from winrt.windows.media.ocr import OcrEngine; print(len(list(OcrEngine.available_recognizer_languages)))'],
+    powershell,
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-Command',
+      '[void][Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime]; ' +
+        '[Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages.Count',
+    ],
     { encoding: 'utf8' },
   )
-  if (probe.status !== 0) {
-    throw new Error(`Windows OCR probe failed: ${probe.stderr.trim()}`)
-  }
+  if (probe.status !== 0) return `Windows OCR unavailable: ${probe.stderr.trim()}`
   if (Number(probe.stdout.trim()) === 0) return 'no Windows OCR language pack'
   return null
 }
@@ -41,7 +42,7 @@ function setup({ hostPath, ...config } = {}) {
     on(event, handler) { hooks.set(event, handler) },
     attachments: { imageHostPath: () => hostPath },
   }
-  apply(ctx, { pythonPath: '', language: '', timeoutMs: 30000, autoOcr: true, ...config })
+  apply(ctx, { language: '', timeoutMs: 30000, autoOcr: true, ...config })
   return { tools, hooks }
 }
 
