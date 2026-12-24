@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -34,13 +36,17 @@ function realOcrSkipReason() {
 
 const realOcrSkip = realOcrSkipReason() ?? false
 
-function setup({ hostPath, ...config } = {}) {
+function setup({ hostPath, approval, workingDirectory, ...config } = {}) {
   const tools = []
   const hooks = new Map()
+  const services = new Map()
+  if (approval !== undefined) services.set('approval', approval)
+  if (workingDirectory !== undefined) services.set('workingDirectory', workingDirectory)
   const ctx = {
     tools: { register(tool) { tools.push(tool) } },
     on(event, handler) { hooks.set(event, handler) },
     attachments: { imageHostPath: () => hostPath },
+    get(name) { return services.get(name) },
   }
   apply(ctx, { language: '', timeoutMs: 30000, autoOcr: true, ...config })
   return { tools, hooks }
@@ -162,4 +168,88 @@ test('injects real OCR text for an attached image', { skip: realOcrSkip }, async
     async () => ({ kind: 'enter', messages: [message] }),
   )
   assert.match(decision.messages[1].content[0].text, /HELLO/)
+})
+
+function execWithCwd(cwd) {
+  return { signal: new AbortController().signal, agent: { session: { header: { cwd } } } }
+}
+
+function recordingApproval(outcome) {
+  const requests = []
+  const approval = {
+    async request(request) {
+      requests.push(request)
+      return outcome
+    },
+  }
+  return { approval, requests }
+}
+
+test('requires approval before reading an image outside the workspace', async () => {
+  const { approval, requests } = recordingApproval('rejected')
+  const { tools } = setup({ approval })
+  const outside = join(root, '..', 'outside-image.png')
+  await assert.rejects(
+    tools[0].execute({ image_path: outside }, execWithCwd(root)),
+    /rejected reading an image outside the session workspace/,
+  )
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].toolName, 'local_ocr')
+  assert.equal(requests[0].agent.session.header.cwd, root)
+  assert.match(requests[0].displayReason.zh, /工作区外/)
+  assert.match(requests[0].displayReason.en, /outside the workspace/)
+})
+
+test('denies outside-workspace images without an approval channel', async () => {
+  const { tools } = setup()
+  const outside = join(root, '..', 'outside-image.png')
+  await assert.rejects(
+    tools[0].execute({ image_path: outside }, execWithCwd(root)),
+    /outside the session workspace/,
+  )
+})
+
+test('does not request approval for images inside the workspace', { skip: process.platform === 'win32' && realOcrSkip }, async () => {
+  const { approval, requests } = recordingApproval('rejected')
+  const { tools } = setup({ approval })
+  const run = tools[0].execute({ image_path: fixture }, execWithCwd(root))
+  if (process.platform === 'win32') {
+    assert.match(await run, /HELLO/)
+  } else {
+    await assert.rejects(run, /requires Windows/)
+  }
+  assert.equal(requests.length, 0)
+})
+
+test('proceeds after approval for images outside the workspace', { skip: process.platform === 'win32' && realOcrSkip }, async () => {
+  const { approval, requests } = recordingApproval('allowed-once')
+  const { tools } = setup({ approval })
+  const workspace = mkdtempSync(join(tmpdir(), 'dsh-local-ocr-workspace-'))
+  try {
+    const run = tools[0].execute({ image_path: fixture }, execWithCwd(workspace))
+    if (process.platform === 'win32') {
+      assert.match(await run, /HELLO/)
+    } else {
+      await assert.rejects(run, /requires Windows/)
+    }
+    assert.equal(requests.length, 1)
+  } finally {
+    rmSync(workspace, { recursive: true, force: true })
+  }
+})
+
+test('treats a symlink escaping the workspace as outside', { skip: process.platform === 'win32' }, async () => {
+  const workspace = mkdtempSync(join(tmpdir(), 'dsh-local-ocr-workspace-'))
+  try {
+    symlinkSync(fixture, join(workspace, 'link.png'))
+    const { approval, requests } = recordingApproval('rejected')
+    const { tools } = setup({ approval })
+    await assert.rejects(
+      tools[0].execute({ image_path: 'link.png' }, execWithCwd(workspace)),
+      /rejected reading an image outside the session workspace/,
+    )
+    assert.equal(requests.length, 1)
+  } finally {
+    rmSync(workspace, { recursive: true, force: true })
+  }
 })
