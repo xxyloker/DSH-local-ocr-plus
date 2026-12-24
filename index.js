@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { realpath } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -21,13 +22,82 @@ export const Config = Schema.object({
   autoOcr: Schema.boolean().default(true),
 })
 
-function resolveImagePath(imagePath, exec) {
-  if (isAbsolute(imagePath)) return imagePath
-  const cwd = exec?.agent?.session?.header?.cwd
-  if (!cwd) {
+async function resolveWorkspaceRoot(ctx, exec) {
+  const agent = exec?.agent
+  if (!agent) return undefined
+  const workingDirectory = typeof ctx.get === 'function' ? ctx.get('workingDirectory') : undefined
+  if (workingDirectory?.ensure) return workingDirectory.ensure(agent, exec.signal)
+  return agent.session?.header?.cwd
+}
+
+async function canonicalize(filePath) {
+  try {
+    return await realpath(filePath)
+  } catch {
+    return resolve(filePath)
+  }
+}
+
+function isWithin(root, target) {
+  const rel = relative(root, target)
+  return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`))
+}
+
+async function resolveImagePath(ctx, imagePath, exec) {
+  const workspaceRoot = await resolveWorkspaceRoot(ctx, exec)
+  if (isAbsolute(imagePath)) return { imagePath, workspaceRoot }
+  if (!workspaceRoot) {
     throw new Error('local_ocr: relative image_path requires a session workspace; pass an absolute path')
   }
-  return resolve(cwd, imagePath)
+  return { imagePath: resolve(workspaceRoot, imagePath), workspaceRoot }
+}
+
+/**
+ * 本地图片读取遵守当前会话的文件权限：
+ * 工作区内的图片直接读取；工作区外（含通过符号链接逃逸的路径）必须先经 ctx.approval 获得用户授权。
+ * 审批结果受当前会话策略约束（ask 弹出确认，never 或无审批通道时拒绝）。
+ */
+async function authorizeRead(ctx, exec, imagePath, workspaceRoot) {
+  if (workspaceRoot) {
+    const [rootReal, imageReal] = await Promise.all([canonicalize(workspaceRoot), canonicalize(imagePath)])
+    if (isWithin(rootReal, imageReal)) return
+  }
+
+  const approval = typeof ctx.get === 'function' ? ctx.get('approval') : undefined
+  if (!approval) {
+    throw new Error('local_ocr: image is outside the session workspace and no approval service is available')
+  }
+  if (!exec.agent) {
+    throw new Error('local_ocr: image is outside the session workspace and the call has no agent to route approval through')
+  }
+
+  const outcome = await approval.request({
+    agent: exec.agent,
+    toolName: 'local_ocr',
+    ...(exec.callId ? { callId: exec.callId } : {}),
+    reason: `local_ocr read an image outside the session workspace: ${imagePath}`,
+    displayReason: {
+      en: `Allow local OCR to read this image outside the workspace: ${imagePath}`,
+      zh: `允许本地 OCR 读取工作区外的图片：${imagePath}`,
+    },
+    ...(exec.signal ? { signal: exec.signal } : {}),
+  })
+
+  switch (outcome) {
+    case 'allowed-once':
+      return
+    case 'rejected':
+      throw new Error('local_ocr: the user rejected reading an image outside the session workspace')
+    case 'cancelled':
+      exec.signal?.throwIfAborted?.()
+      throw new Error('local_ocr: approval for reading an image outside the session workspace was cancelled')
+    case 'unavailable':
+      throw new Error('local_ocr: reading an image outside the session workspace requires approval, but no approval channel is available')
+    default:
+      throw new Error(
+        `local_ocr: reading an image outside the session workspace requires approval, but the outcome was ${String(outcome)}`,
+      )
+  }
 }
 
 function runOcr({ imagePath, language, timeoutMs, signal }) {
@@ -111,6 +181,7 @@ export function apply(ctx, config) {
       'Extract text from a local image using the offline Windows OCR engine (Windows.Media.Ocr). ' +
       'Use it to read screenshots or scanned text when no multimodal model is available. ' +
       'Images pasted into the conversation are OCR\'d automatically; use this tool for image files on disk. ' +
+      'Images outside the session workspace require user approval before they are read. ' +
       'Supported formats include PNG, JPEG, BMP, TIFF and GIF.',
     parameters: {
       image_path: {
@@ -131,7 +202,8 @@ export function apply(ctx, config) {
     },
     timeoutMs,
     async execute(args, exec) {
-      const imagePath = resolveImagePath(args.image_path, exec)
+      const { imagePath, workspaceRoot } = await resolveImagePath(ctx, args.image_path, exec)
+      await authorizeRead(ctx, exec, imagePath, workspaceRoot)
       const language = (args.language ?? defaultLanguage).trim()
       return ocr(imagePath, language, exec.signal)
     },
