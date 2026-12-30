@@ -26,7 +26,13 @@ ocr.ps1             PowerShell 5.1 + Windows.Media.Ocr 实现
 
 ## 安装到 DSH profile
 
-在工程根目录（`DSH-local-ocr-plus`）内执行：
+从 npm 安装（推荐）：
+
+```powershell
+dsh plugin --profile web add dsh-local-ocr-plus
+```
+
+从本地源码安装，在工程根目录（`DSH-local-ocr-plus`）内执行：
 
 ```powershell
 dsh plugin --profile <profile> add .
@@ -111,3 +117,7 @@ pnpm quality
 - `node --test`：插件测试（Windows 下会跑真实 OCR 冒烟测试）
 
 CI（GitHub Actions）对每个 PR 执行两个必需检查：`quality`（Linux）与 `quality-windows`（Windows，含真实 OCR 测试）。
+
+## 收录声明
+
+本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
