@@ -1,6 +1,7 @@
 # dsh-local-ocr-plus
 
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/xxyloker/dsh-local-ocr-plus)
+[![DSH Market 收录徽章](https://raw.githubusercontent.com/2BingLing/dsh-market/master/assets/readme/badge-listed-zh.svg)](https://dsh.market/)
 
 离线图片文字识别插件，面向 DeepSeek Harness（DSH）。它注册一个模型可见工具 `local_ocr`，调用 Windows 自带的 OCR 引擎（`Windows.Media.Ocr`），在无法使用外部多模态大模型的场景下也能读取图片中的文字。
 
